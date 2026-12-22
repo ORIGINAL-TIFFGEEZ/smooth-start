@@ -28,7 +28,8 @@ button:disabled{opacity:.45;cursor:default}
 .tabs button{flex:1;padding:10px}.tabs button.on{background:var(--acc);color:#06251f;font-weight:700}
 .circle{width:160px;height:160px;border-radius:50%;background:var(--acc);margin:30px auto;opacity:.85;transform:scale(.5);transition:transform 4s ease-in-out}
 .stat{display:inline-block;background:#222c39;border-radius:10px;padding:6px 12px;margin:4px 6px 4px 0;font-size:16px}
-textarea,select,input[type=range]{width:100%;font:inherit}
+textarea,select,input{width:100%;font:inherit}
+input[type=text],input[type=password]{background:#0c1016;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px}
 textarea{background:#0c1016;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:110px}
 select{background:#0c1016;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px}
 .hist{display:flex;gap:6px;align-items:flex-end;height:70px}
@@ -170,7 +171,21 @@ function bestVoice(){
   for(const re of[/UK English Male/i,/Daniel/i,/Arthur/i,/Ryan|George|Thomas|Oliver|Malcolm/i,/\bmale\b/i]){v=gb.find(x=>re.test(x.name)&&!/female/i.test(x.name));if(v)return v}
   return gb[0]||voices.find(x=>/^en/i.test(x.lang))||voices[0]||null;
 }
-function say(text,rate){
+let elAudio=null;const elCache=new Map();
+function hush(){if("speechSynthesis" in window)speechSynthesis.cancel();if(elAudio){elAudio.pause();elAudio=null}}
+async function say(text,rate){
+  const key=store.get("elKey",""),vid=store.get("elVoice","");rate=rate||store.get("rate",0.85);
+  if(!key||!vid)return deviceSay(text,rate);
+  hush();const a=elAudio=new Audio();
+  try{
+    let url=elCache.get(vid+text);
+    if(!url){const r=await fetch("https://api.elevenlabs.io/v1/text-to-speech/"+encodeURIComponent(vid),{method:"POST",headers:{"xi-api-key":key,"content-type":"application/json"},body:JSON.stringify({text})});
+      if(!r.ok){let m="";try{m=(await r.json()).detail.message}catch(e){}throw new Error(m||("error "+r.status))}
+      url=URL.createObjectURL(await r.blob());elCache.set(vid+text,url)}
+    if(elAudio!==a)return;a.src=url;a.playbackRate=rate;await a.play();store.set("elErr","");
+  }catch(e){store.set("elErr",String(e.message||e));if(elAudio===a){elAudio=null;deviceSay(text,rate)}}
+}
+function deviceSay(text,rate){
   if(!("speechSynthesis" in window))return;
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),v=bestVoice();
   if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
@@ -213,7 +228,7 @@ function newSession(){
   S={step:0,tech:TECHNIQUES[d%TECHNIQUES.length],items:{words:pick(w,w.length,d+3),sent:pick(SENTENCES,12,d),pass:pick(PASSAGES,3,d),story:pick(PROMPTS,3,d)},idx:0,
      scores:[],reps:0,pauses:0,missed:[],wpm:[],left:0};
 }
-function stopAll(){clearInterval(tick);tick=null;if(live)live.stop();if("speechSynthesis" in window)speechSynthesis.cancel();clearInterval(breathT)}
+function stopAll(){clearInterval(tick);tick=null;if(live)live.stop();hush();clearInterval(breathT)}
 let breathT=null;
 function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 /* ---------- views ---------- */
@@ -279,7 +294,7 @@ function item(){
     $("#res").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.scores.push(+b.dataset.s);$("#res").innerHTML='<p class="dim">Saved.</p>'})};return}
   mic.onclick=()=>{
     if(live){live.stop();mic.disabled=true;return}
-    speechSynthesis.cancel();$("#res").innerHTML="";$("#heard").textContent="Listening...";mic.textContent=single?"Listening...":"Done";mic.classList.add("rec");
+    hush();$("#res").innerHTML="";$("#heard").textContent="Listening...";mic.textContent=single?"Listening...":"Done";mic.classList.add("rec");
     listen({single,onText:t=>{const h=$("#heard");if(h)h.textContent=t},onDone:r=>{
       if(!$("#mic"))return;mic.disabled=false;mic.classList.remove("rec");mic.textContent="Try again";
       if(r.err==="not-allowed"||r.err==="service-not-allowed"){$("#res").innerHTML='<p class="note">The microphone is blocked. Allow the microphone for this page in your browser, then try again.</p>';return}
@@ -333,9 +348,17 @@ function setView(){
   <p>Speed</p><input type="range" id="rt" min="0.5" max="1.2" step="0.05" value="${store.get("rate",0.85)}">
   <p>Depth (lower is deeper)</p><input type="range" id="pt" min="0.5" max="1.3" step="0.05" value="${store.get("pitch",0.9)}">
   <div class="row" style="margin-top:14px"><button class="big" id="test">Test voice</button></div></div>
+  <div class="card"><h2>ElevenLabs voice (optional)</h2><p class="dim">Paste your API key and voice ID. They are saved on this device only. Leave blank to use the device voice above.</p>
+  <p>API key</p><input id="ek" type="password" autocomplete="off" value="${esc(store.get("elKey",""))}" placeholder="sk_...">
+  <p>Voice ID</p><input id="ev" type="text" autocomplete="off" value="${esc(store.get("elVoice",""))}">
+  <div class="row" style="margin-top:14px"><button id="etest">Save and test</button><button id="eclr">Remove</button></div><p class="small" id="emsg"></p></div>
   <div class="card"><h2>My accent, for listening</h2><p class="dim">Pick how you speak so mistakes are detected fairly.</p>
   <select id="lg">${[["en-US","American English"],["en-GB","British English"],["en-AU","Australian English"],["en-CA","Canadian English"]].map(([c,n])=>`<option value="${c}" ${store.get("lang","en-US")===c?"selected":""}>${n}</option>`).join("")}</select></div>`;
   $("#vs").onchange=e=>store.set("voice",e.target.value);$("#rt").onchange=e=>store.set("rate",+e.target.value);$("#pt").onchange=e=>store.set("pitch",+e.target.value);$("#lg").onchange=e=>store.set("lang",e.target.value);
+  $("#etest").onclick=async()=>{store.set("elKey",$("#ek").value.trim());store.set("elVoice",$("#ev").value.trim());store.set("elErr","");$("#emsg").textContent="Testing...";
+    await say("Every evening, I imagine an easy and interesting idea.");const m=$("#emsg");if(!m)return;const e=store.get("elErr","");
+    m.textContent=!store.get("elKey","")||!store.get("elVoice","")?"Add both the key and the voice ID.":e?"ElevenLabs did not work ("+e+"). Using the device voice instead.":"Saved. ElevenLabs voice is on."};
+  $("#eclr").onclick=()=>{store.set("elKey","");store.set("elVoice","");$("#ek").value="";$("#ev").value="";$("#emsg").textContent="Removed. Using the device voice."};
   $("#test").onclick=()=>say("Every evening, I imagine an easy and interesting idea.");
 }
 const tabs={tabHome:home,tabSpeak:speakView,tabSet:setView};
