@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smooth Start - daily speech practice</title>
+<style>
+:root{--bg:#10151c;--card:#1a222d;--line:#2b3644;--text:#eef2f6;--dim:#9fb0c2;--acc:#6fd3c1;--good:#7ddc8a;--bad:#ff8f8f;--warn:#ffd27a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;margin:8px 0 4px}h2{font-size:22px;margin:0 0 8px}
+p{margin:8px 0}.dim{color:var(--dim)}.small{font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
+button{font:inherit;border:0;border-radius:12px;padding:14px 20px;cursor:pointer;background:#2b3644;color:var(--text)}
+button.big{background:var(--acc);color:#06251f;font-weight:700;font-size:20px;width:100%;padding:18px}
+button.rec{background:#c0392b;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>button{flex:1}
+.read{font-size:26px;line-height:1.6;margin:14px 0}
+.word{font-size:56px;font-weight:700;text-align:center;margin:18px 0;letter-spacing:1px}
+.ok{color:var(--good)}.miss{color:var(--bad);text-decoration:underline}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);width:0}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--dim);margin-bottom:6px}
+.tabs{display:flex;gap:8px;margin:12px 0}
+.tabs button{flex:1;padding:10px}.tabs button.on{background:var(--acc);color:#06251f;font-weight:700}
+.circle{width:160px;height:160px;border-radius:50%;background:var(--acc);margin:30px auto;opacity:.85;transform:scale(.5);transition:transform 4s ease-in-out}
+.stat{display:inline-block;background:#222c39;border-radius:10px;padding:6px 12px;margin:4px 6px 4px 0;font-size:16px}
+textarea,select,input[type=range]{width:100%;font:inherit}
+textarea{background:#0c1016;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;min-height:110px}
+select{background:#0c1016;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px}
+.hist{display:flex;gap:6px;align-items:flex-end;height:70px}
+.hist div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:3px}
+.heard{min-height:28px;color:var(--dim);font-style:italic}
+.note{border-left:4px solid var(--warn);padding-left:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Smooth Start</h1>
+<div class="tabs">
+  <button id="tabHome" class="on">Practice</button>
+  <button id="tabSpeak">Speak for me</button>
+  <button id="tabSet">Voice</button>
+</div>
+<div id="view"></div>
+</main>
+<script>
+/* ---------- content ---------- */
+const E_WORDS="every,easy,even,evening,early,eager,eagle,east,eat,echo,edge,edit,effort,either,elbow,elder,elect,elegant,element,elephant,elevator,eleven,email,embrace,emerge,emergency,emotion,empty,enable,end,endless,enemy,energy,engine,enjoy,enough,enter,entire,entrance,envelope,equal,equipment,error,escape,especially,essay,essential,estimate,evidence,exact,example,excellent,except,excited,excuse,exercise,exit,expect,experience,explain,explore,extra,eyebrow,eyelid".split(",");
+const I_WORDS="idea,ideal,identify,ignore,illness,image,imagine,immediate,impact,important,impossible,impress,improve,inch,include,income,increase,incredible,indeed,independent,indicate,individual,indoor,industry,infant,inform,information,ingredient,initial,injury,inside,insist,inspire,instant,instead,instruct,instrument,insurance,intend,interest,interesting,internet,interview,into,introduce,invent,invest,invite,involve,iron,island,issue,item,itself,ivory,icy,idle,igloo,imitate,immune,improve,inhale,input,insect".split(",");
+const SENTENCES=[
+"Every evening I enjoy an easy walk.",
+"I imagine it is important to eat early.",
+"Each idea is interesting in its own way.",
+"Emily entered the empty elevator on the east side.",
+"It is impossible to ignore an excellent example.",
+"I invited everyone inside for an early dinner.",
+"In an emergency, I explain each step exactly.",
+"Eleven eager eagles escaped into the evening sky.",
+"I intend to improve a little every day.",
+"Either idea is equally interesting to explore.",
+"Is it easy to identify the entrance?",
+"I expect an email in an instant.",
+"Everyone else enjoyed the entire experience.",
+"If I inhale easily, the edge of the word softens.",
+"I introduce myself and ease into each sentence.",
+"Energy is essential, especially early in the day.",
+"It is incredible how effort improves everything.",
+"I include extra information in every estimate.",
+"Even an expert makes an error in an interview.",
+"I am excited, and I am in no hurry at all.",
+"Inside the island inn, an elder edited an essay.",
+"I earned enough to invest in new equipment.",
+"Is the engine idle, or is it in an error state?",
+"Excuse me, I have an important idea to explain.",
+"I enjoy explaining interesting things to eager people.",
+"Each inch of effort is an investment in ease.",
+"In the end, it is easier than I imagined.",
+"I exit, I inhale, and I enter again with ease.",
+"Everything interesting is in the east entrance.",
+"If it is important, I include it in the email.",
+"I inspire individuals to embrace every emotion.",
+"Elephants enjoy eating in the early evening.",
+"It is ideal to end each exercise on an easy word.",
+"I insist on excellent evidence in every instance.",
+"Even if I am excited, I ease into the first word.",
+"Indeed, I am independent and incredibly able.",
+"Imagine an endless island with an emerald edge.",
+"I identify the issue and explain it in an instant.",
+"Enter in, exhale out, and start the idea easily.",
+"I am eager to explain everything I experienced."
+];
+const PASSAGES=[
+"Every morning I ease into the day. I inhale slowly, and I exhale even more slowly. It is important to enjoy the quiet before everything else begins. I imagine each word as an easy step, one after another. If I get excited, I pause, I breathe, and I enter the next idea with ease.",
+"In an emergency, everyone expects instant answers. I identify the issue, I explain each step, and I include only the essential information. Even if the energy in the room is intense, I stay easy inside. It is incredible how a slow first word improves everything that comes after it.",
+"I enjoy telling stories. Each one is an invitation. Instead of rushing in, I introduce the idea, I let it land, and I ease into the interesting part. Everyone is eager to listen. I am in no hurry. Excitement is energy, and I intend to use it in an easy, even way.",
+"It is early evening on the island. Eagles drift east over the empty inlet. I inhale the icy air and imagine an endless ocean. Everything is still. I explain to my friend that it is impossible to ignore a view like this. Indeed, it is an experience I expect to remember.",
+"If I meet a word that feels stuck, I do not push. I ease off, I let the air move, and I enter the word again, softer. Each attempt is information, not an error. I improve inch by inch. Eventually the effort becomes easy, and the easy way becomes my ordinary way.",
+"I ordered an espresso and an egg sandwich at the inn. It arrived in an instant. Excellent. I emailed an old friend, edited an essay, and enjoyed an entire hour with no interruptions. In the end, it is the simple, ordinary mornings I appreciate most of all.",
+"Introductions are interesting. I say, I am Tiff, and I am an emergency medical technician. I explain what I do in an easy, even voice. If excitement enters, I include a pause. Everyone I meet is patient enough. It is my idea, in my own time, and it is important.",
+"Imagine an elevator. It eases up, one level and then another, with no effort at all. I use the image as I speak. Each idea rises, I pause at the floor, and I enter the next one. It is an elegant way to explain even the most exciting, intense story.",
+"Every expert was an eager beginner once. I invest thirty minutes each morning. I exercise my breath, my easy starts, and my pauses. Is it instant? It is not. Is it effective? Indeed it is. I expect improvement in inches, and I enjoy every single inch I earn.",
+"I am excited about an idea, and I intend to explain it well. I inhale. I start the initial word softly, almost like a sigh. I include a pause after each important point. In the end, everyone understands, and I enjoyed telling it. It is entirely possible, every time."
+];
+const PROMPTS=[
+"Tell me about a topic you love. Before you start, take one slow breath.",
+"Describe the most interesting call or shift you have ever had.",
+"Explain an idea you are excited about right now.",
+"Tell the story of a great day you had recently.",
+"Describe your favourite film or show and why it is excellent.",
+"Explain something you know well to someone who has never heard of it.",
+"Tell me about someone important to you and what they are like.",
+"Describe an ideal day off, from early morning to evening.",
+"Tell me about something you built or created that you are proud of.",
+"Explain what you would improve in the world if it were easy.",
+"Describe a place you enjoy and everything you can see there.",
+"Tell a funny story, and pause before the punchline.",
+"Explain what you do for work as if you were being interviewed.",
+"Describe an experience that changed an idea you had."
+];
+const TECHNIQUES=[
+{n:"Easy onset",h:"For words starting with a vowel, let a little air out first, like a quiet sigh, then slide the voice in gently. Think \"hhh-easy\" with a silent h. No hard start.",d:"Today, use it on the first word every time you answer a question."},
+{n:"Stretch only the first sound",h:"Hold just the first vowel for about one second, then say the rest of the word at normal speed: \"eeeevery\", \"iiiidea\". It is the discreet version of dragging the whole word.",d:"Today, use it on one word per conversation, no more."},
+{n:"Pause and phrase",h:"Speak in short chunks of three to five words, then pause for a small breath. Pauses sound confident to listeners, not slow.",d:"Today, when you get excited telling a story, add one pause on purpose."},
+{n:"Slow first three",h:"Say the first three words of any sentence slowly, then let your speed go back to normal. Excitement speeds up the start, and the start is where it sticks.",d:"Today, slow the first three words whenever you start a new topic."},
+{n:"Pull-out",h:"If a word gets stuck, do not push harder. Stay on the sound, let the tension drop from your jaw and throat, and slide slowly out of the word.",d:"Today, if you get stuck once, try a pull-out instead of forcing it."},
+{n:"Cancellation",h:"After a stuck word, stop. Breathe for a second. Say the same word again, slowly and softly. It teaches your body the easy version.",d:"Today, cancel and redo one stuck word, even if it feels odd."},
+{n:"Light contact and loose jaw",h:"Keep your lips, tongue and jaw soft and barely touching. For \"e\" and \"i\", drop the jaw slightly and keep the throat open, as if beginning a yawn.",d:"Today, check your jaw three times: is it loose?"}
+];
+const STEPS=[
+{id:"breathe",t:"Breathing warm-up",min:3},
+{id:"tech",t:"Technique of the day",min:2},
+{id:"words",t:"E and I words",min:6},
+{id:"sent",t:"Sentences",min:8},
+{id:"pass",t:"Passage",min:6},
+{id:"story",t:"Tell a story",min:5}
+];
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s), view=$("#view");
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem("ss_"+k))??d}catch(e){return d}},set:(k,v)=>localStorage.setItem("ss_"+k,JSON.stringify(v))};
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const dayNum=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/864e5);
+function pick(arr,n,seed){const a=arr.slice();let s=seed*9301+49297;for(let i=a.length-1;i>0;i--){s=(s*9301+49297)%233280;const j=Math.floor(s/233280*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
+const norm=t=>t.toLowerCase().replace(/[’']/g,"").replace(/[^a-z0-9\s]/g," ").split(/\s+/).filter(Boolean);
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const FILLERS=new Set(["um","uh","er","erm","umm","uhh","hmm"]);
+function analyse(target,spoken){
+  const T=norm(target),S=norm(spoken),n=T.length,m=S.length;
+  const L=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=T[i]===S[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  const hit=new Array(n).fill(false),used=new Array(m).fill(false);let i=0,j=0;
+  while(i<n&&j<m){if(T[i]===S[j]){hit[i]=used[j]=true;i++;j++}else if(L[i+1][j]>=L[i][j+1])i++;else j++}
+  return {T,S,hit,missed:T.filter((w,k)=>!hit[k]),...speechStats(S)};
+}
+function speechStats(S){
+  const reps=[],fillers=[];
+  for(let k=0;k<S.length;k++){if(FILLERS.has(S[k]))fillers.push(S[k]);else if(k>0&&S[k]===S[k-1]&&reps[reps.length-1]!==S[k])reps.push(S[k])}
+  return {reps,fillers};
+}
+/* ---------- voice ---------- */
+let voices=[];
+function loadVoices(){voices=speechSynthesis.getVoices()}
+if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+function bestVoice(){
+  const want=store.get("voice",null);let v=voices.find(x=>x.name===want);if(v)return v;
+  const gb=voices.filter(x=>/en[-_]GB/i.test(x.lang));
+  for(const re of[/UK English Male/i,/Daniel/i,/Arthur/i,/Ryan|George|Thomas|Oliver|Malcolm/i,/\bmale\b/i]){v=gb.find(x=>re.test(x.name)&&!/female/i.test(x.name));if(v)return v}
+  return gb[0]||voices.find(x=>/^en/i.test(x.lang))||voices[0]||null;
+}
+function say(text,rate){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),v=bestVoice();
+  if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
+  u.rate=rate||store.get("rate",0.85);u.pitch=store.get("pitch",0.9);speechSynthesis.speak(u);
+}
+/* ---------- listening ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let live=null;
+function listen({single,onText,onDone}){
+  let finals="",interim="",stopped=false,err=null;
+  const t0=performance.now();let first=null,lastVoice=null,pauses=0,meterStop=()=>{};
+  const rec=new SR();rec.lang=store.get("lang","en-US");rec.continuous=!single;rec.interimResults=true;
+  rec.onresult=e=>{interim="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finals+=r[0].transcript+" ";else interim+=r[0].transcript}
+    if(first===null)first=performance.now();onText&&onText((finals+interim).trim());if(single&&finals.trim())api.stop()};
+  rec.onerror=e=>{err=e.error;if(err==="not-allowed"||err==="service-not-allowed"||err==="audio-capture")stopped=true};
+  rec.onend=()=>{if(!stopped&&!single){try{rec.start();return}catch(e){}}
+    meterStop();live=null;const end=performance.now();
+    onDone({text:(finals+interim).trim(),err,secs:(end-(first??t0))/1000,delay:first===null?null:(first-t0)/1000,pauses,metered:lastVoice!==null})};
+  const api={stop(){stopped=true;try{rec.stop()}catch(e){}}};
+  if(!MOBILE&&navigator.mediaDevices&&window.AudioContext){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+      const ctx=new AudioContext(),an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(stream).connect(an);
+      const buf=new Float32Array(an.fftSize);let inGap=false;
+      const id=setInterval(()=>{an.getFloatTimeDomainData(buf);let s=0;for(const x of buf)s+=x*x;const rms=Math.sqrt(s/buf.length),now=performance.now();
+        if(rms>0.02){if(first===null||now<first)first=first??now;lastVoice=now;inGap=false}
+        else if(lastVoice&&!inGap&&now-lastVoice>1500){pauses++;inGap=true}},50);
+      meterStop=()=>{clearInterval(id);stream.getTracks().forEach(t=>t.stop());ctx.close();if(inGap&&pauses>0)pauses--};
+      if(stopped)meterStop();
+    }).catch(()=>{});
+  }
+  try{rec.start()}catch(e){err="start-failed";setTimeout(()=>rec.onend(),0)}
+  live=api;return api;
+}
+/* ---------- session state ---------- */
+let S=null,tick=null;
+function newSession(){
+  const d=dayNum(),trouble=store.get("trouble",[]).slice(0,6);
+  const w=[...trouble,...pick(E_WORDS,12,d),...pick(I_WORDS,12,d+7)];
+  S={step:0,tech:TECHNIQUES[d%TECHNIQUES.length],items:{words:pick(w,w.length,d+3),sent:pick(SENTENCES,12,d),pass:pick(PASSAGES,3,d),story:pick(PROMPTS,3,d)},idx:0,
+     scores:[],reps:0,pauses:0,missed:[],wpm:[],left:0};
+}
+function stopAll(){clearInterval(tick);tick=null;if(live)live.stop();if("speechSynthesis" in window)speechSynthesis.cancel();clearInterval(breathT)}
+let breathT=null;
+function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+/* ---------- views ---------- */
+function home(){
+  stopAll();const h=store.get("history",[]),done=h.some(x=>x.date===today());
+  let streak=0;const set=new Set(h.map(x=>x.date));const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);
+  for(;;){const k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");if(!set.has(k))break;streak++;d.setDate(d.getDate()-1)}
+  const last=h.slice(-14),t=TECHNIQUES[dayNum()%TECHNIQUES.length];
+  view.innerHTML=`
+  <div class="card"><h2>${done?"Done for today. Nice work.":"Today's 30-minute session"}</h2>
+    <p class="dim">Six short steps. One thing at a time. You can skip ahead whenever you like.</p>
+    <button class="big" id="go">${done?"Practise again":"Start"}</button>
+    ${SR?"":'<p class="note small">Mistake detection needs Chrome, Edge or Safari. In this browser you can still do the readings and rate yourself.</p>'}
+  </div>
+  <div class="card"><h2>Today's technique: ${t.n}</h2><p>${t.h}</p><p class="dim">${t.d}</p></div>
+  <div class="card"><h2>Progress</h2>
+    <span class="stat">Streak: <b>${streak}</b> day${streak===1?"":"s"}</span><span class="stat">Sessions: <b>${h.length}</b></span>
+    ${last.length?`<p class="dim small">Fluency score, last ${last.length} session${last.length===1?"":"s"}</p><div class="hist">${last.map(x=>`<div title="${x.date}: ${x.score}" style="height:${Math.max(4,x.score)}%"></div>`).join("")}</div>`:'<p class="dim small">Your scores will show here after the first session.</p>'}
+  </div>
+  <div class="card"><h2>9:00 am, every day</h2><p class="dim">Adds a daily 9:00 to 9:30 am reminder to your phone or computer calendar, work day or day off.</p><button id="ics">Add daily reminder to my calendar</button></div>`;
+  $("#go").onclick=()=>{newSession();step()};
+  $("#ics").onclick=ics;
+}
+function ics(){
+  const d=new Date(),p=n=>String(n).padStart(2,"0"),day=d.getFullYear()+p(d.getMonth()+1)+p(d.getDate());
+  const url=/^http/.test(location.href)?location.href:"";
+  const body=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Smooth Start//EN","BEGIN:VEVENT","UID:smooth-start-daily@tiff","DTSTAMP:"+day+"T000000Z","DTSTART:"+day+"T090000","DTEND:"+day+"T093000","RRULE:FREQ=DAILY","SUMMARY:Speech practice (30 min)","DESCRIPTION:Open Smooth Start and press Start. "+url,url?"URL:"+url:"","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Speech practice","TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type:"text/calendar"}));a.download="speech-practice-9am.ics";a.click();
+}
+function frame(inner){
+  const st=STEPS[S.step];
+  view.innerHTML=`<div class="card"><div class="top"><span>Step ${S.step+1} of ${STEPS.length}: ${st.t}</span><span id="clock"></span></div>
+  <div class="bar"><i id="prog"></i></div>${inner}
+  <div class="row" style="margin-top:18px"><button id="quit">Stop</button><button id="next">${S.step===STEPS.length-1?"Finish":"Next step"}</button></div></div>`;
+  $("#quit").onclick=()=>{if(S.scores.length)finish();else home()};
+  $("#next").onclick=()=>{stopAll();S.step++;S.idx=0;S.step>=STEPS.length?finish():step()};
+  const total=st.min*60;if(S.shown!==S.step){S.left=total;S.shown=S.step}clearInterval(tick);
+  const draw=()=>{const c=$("#clock");if(!c)return;c.textContent=S.left>0?fmt(S.left)+" left":"Time is up. Move on when ready.";$("#prog").style.width=Math.min(100,100*(1-S.left/total))+"%"};
+  draw();tick=setInterval(()=>{S.left--;draw()},1000);
+}
+function step(){
+  stopAll();const id=STEPS[S.step].id;
+  if(id==="breathe"){
+    frame(`<p>Sit back. Loosen your jaw and shoulders. Breathe low, into your belly.</p><div class="circle" id="circ"></div><h2 id="bt" style="text-align:center">Get ready</h2><p class="dim small" style="text-align:center">In for 4, out for 6. On the last minute, hum or sigh "ahh" gently as you breathe out.</p>`);
+    let phase=0;const run=()=>{const c=$("#circ"),b=$("#bt");if(!c)return;phase^=1;c.style.transitionDuration=phase?"4s":"6s";c.style.transform=phase?"scale(1)":"scale(.5)";b.textContent=phase?"Breathe in":"Breathe out slowly"};
+    const loop=()=>{run();breathT=setTimeout(()=>{run();breathT=setTimeout(loop,6000)},4000)};breathT=setTimeout(loop,600);
+  }else if(id==="tech"){
+    const t=S.tech;
+    frame(`<h2 style="margin-top:14px">${t.n}</h2><p>${t.h}</p><p class="dim">${t.d}</p><p>Try it now, out loud, three times each:</p><div class="read">every &nbsp; idea &nbsp; easy &nbsp; important</div><div class="row"><button id="hear">Hear it</button></div>`);
+    $("#hear").onclick=()=>say("Every. Idea. Easy. Important.",0.7);
+  }else item();
+}
+function item(){
+  const id=STEPS[S.step].id,list=S.items[id],text=list[S.idx%list.length],free=id==="story",single=id==="words";
+  frame(`${free?`<p class="dim" style="margin-top:14px">Speak freely for a minute or two. Use today's technique: <b>${S.tech.n}</b>.</p><div class="read">${esc(text)}</div>`
+    :`<p class="dim" style="margin-top:14px">${single?"Listen, then say it. Soft, easy start.":"Read it out loud. Easy start, small pauses."}</p><div class="${single?"word":"read"}" id="txt">${esc(text)}</div>`}
+  <div class="heard" id="heard"></div><div id="res"></div>
+  <div class="row">${free?"":'<button id="hear">Hear it</button>'}<button id="mic" class="big" style="flex:2">${SR?(free?"Start talking":single?"Say it":"Start reading"):"I said it"}</button><button id="skip">${free?"New topic":"Next one"}</button></div>`);
+  if(!free)$("#hear").onclick=()=>say(text,single?0.7:undefined);
+  $("#skip").onclick=()=>{stopAll();S.idx++;item()};
+  const mic=$("#mic");
+  if(!SR){mic.onclick=()=>{$("#res").innerHTML=`<p>How did that feel?</p><div class="row"><button data-s="100">Smooth</button><button data-s="60">Bumpy</button><button data-s="20">Stuck</button></div>`;
+    $("#res").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.scores.push(+b.dataset.s);$("#res").innerHTML='<p class="dim">Saved.</p>'})};return}
+  mic.onclick=()=>{
+    if(live){live.stop();mic.disabled=true;return}
+    speechSynthesis.cancel();$("#res").innerHTML="";$("#heard").textContent="Listening...";mic.textContent=single?"Listening...":"Done";mic.classList.add("rec");
+    listen({single,onText:t=>{const h=$("#heard");if(h)h.textContent=t},onDone:r=>{
+      if(!$("#mic"))return;mic.disabled=false;mic.classList.remove("rec");mic.textContent="Try again";
+      if(r.err==="not-allowed"||r.err==="service-not-allowed"){$("#res").innerHTML='<p class="note">The microphone is blocked. Allow the microphone for this page in your browser, then try again.</p>';return}
+      if(!r.text){$("#heard").textContent="";$("#res").innerHTML='<p class="note">I did not hear anything. Check the microphone and try again.</p>';return}
+      result(text,r,free,single)}});
+  };
+}
+function result(text,r,free,single){
+  const words=norm(r.text).length,wpm=r.secs>3?Math.round(words/(r.secs/60)):null;let out="",score;
+  if(free){
+    const st=speechStats(norm(r.text));score=Math.max(0,100-8*st.reps.length-4*st.fillers.length-5*r.pauses-(wpm&&wpm>170?15:0));
+    S.reps+=st.reps.length;out+=`<span class="stat">Words: <b>${words}</b></span>`+(st.reps.length?`<span class="stat">Repeated: <b>${esc(st.reps.join(", "))}</b></span>`:`<span class="stat ok">No repeats heard</span>`)+(st.fillers.length?`<span class="stat">Fillers: <b>${st.fillers.length}</b></span>`:"");
+  }else{
+    const a=analyse(text,r.text),acc=a.hit.filter(Boolean).length/a.T.length;
+    score=Math.max(0,Math.round(100*acc-6*a.reps.length-5*r.pauses));S.reps+=a.reps.length;
+    const raw=text.split(/\s+/);let k=0;
+    $("#txt").innerHTML=raw.map(w=>{if(!norm(w).length)return esc(w);const good=a.hit[k++];return `<span class="${good?"ok":"miss"}">${esc(w)}</span>`}).join(" ");
+    a.missed.forEach(w=>{S.missed.push(w)});
+    out+=a.missed.length?`<span class="stat">Not heard clearly: <b>${esc([...new Set(a.missed)].join(", "))}</b></span>`:`<span class="stat ok">Every word heard</span>`;
+    if(a.reps.length)out+=`<span class="stat">Repeated: <b>${esc(a.reps.join(", "))}</b></span>`;
+  }
+  if(r.metered){S.pauses+=r.pauses;if(r.pauses)out+=`<span class="stat">Long pauses or blocks: <b>${r.pauses}</b></span>`;
+    if(r.delay!==null&&r.delay>2)out+=`<span class="stat">Slow to start: <b>${r.delay.toFixed(1)}s</b></span>`}
+  if(wpm&&!single){S.wpm.push(wpm);out+=`<span class="stat">Pace: <b>${wpm}</b> words/min${wpm>170?" (fast, add pauses)":wpm<90?" (nice and slow)":" (good)"}</span>`}
+  S.scores.push(score);
+  $("#res").innerHTML=`<p><b style="font-size:24px" class="${score>=85?"ok":""}">${score}</b> <span class="dim">/ 100</span></p>${out}${score<85&&!free?'<p class="dim small">Try again using the easy start, or move on.</p>':""}`;
+}
+function finish(){
+  stopAll();const avg=S.scores.length?Math.round(S.scores.reduce((a,b)=>a+b,0)/S.scores.length):0;
+  const wpm=S.wpm.length?Math.round(S.wpm.reduce((a,b)=>a+b,0)/S.wpm.length):null;
+  const vowel=[...new Set(S.missed.filter(w=>/^[aeiou]/.test(w)&&w.length>2))];
+  if(S.scores.length){const h=store.get("history",[]);h.push({date:today(),score:avg,reps:S.reps,pauses:S.pauses,wpm,tries:S.scores.length});store.set("history",h.slice(-400));store.set("trouble",vowel.slice(0,6))}
+  view.innerHTML=`<div class="card"><h2>Session complete</h2><p><b style="font-size:40px">${avg}</b> <span class="dim">/ 100 fluency score</span></p>
+  <span class="stat">Readings: <b>${S.scores.length}</b></span><span class="stat">Repeats: <b>${S.reps}</b></span><span class="stat">Long pauses: <b>${S.pauses}</b></span>${wpm?`<span class="stat">Pace: <b>${wpm}</b> words/min</span>`:""}
+  ${vowel.length?`<p>Words to revisit tomorrow: <b>${esc(vowel.join(", "))}</b></p>`:""}
+  <p class="dim">Carry it with you: ${S.tech.d}</p><button class="big" id="back">Done</button></div>`;
+  $("#back").onclick=home;S=null;
+}
+function speakView(){
+  stopAll();
+  view.innerHTML=`<div class="card"><h2>Speak for me</h2><p class="dim">Type what you want to say. It is spoken out loud in the British voice.</p>
+  <textarea id="tx" placeholder="Type here"></textarea><div class="row" style="margin-top:10px"><button class="big" id="sp">Speak</button></div>
+  <p class="dim small" style="margin-top:14px">Quick phrases</p><div class="row" id="quick"></div></div>`;
+  ["Give me a moment, please.","I have a stutter, I just need a second.","Yes, please.","No, thank you.","Could you repeat that?","I will type it instead."].forEach(q=>{const b=document.createElement("button");b.textContent=q;b.style.flex="1 1 45%";b.onclick=()=>say(q,1);$("#quick").appendChild(b)});
+  $("#sp").onclick=()=>{const t=$("#tx").value.trim();if(t)say(t,1)};
+}
+function setView(){
+  stopAll();loadVoices();const en=voices.filter(v=>/^en/i.test(v.lang)),cur=bestVoice();
+  view.innerHTML=`<div class="card"><h2>Voice</h2><p class="dim">Voices come from your device. British voices are listed first. Good male ones: Google UK English Male, Daniel, Arthur, Ryan.</p>
+  <select id="vs">${[...en.filter(v=>/GB/i.test(v.lang)),...en.filter(v=>!/GB/i.test(v.lang))].map(v=>`<option ${cur&&v.name===cur.name?"selected":""} value="${esc(v.name)}">${esc(v.name)} (${v.lang})</option>`).join("")||"<option>No voices found on this device</option>"}</select>
+  <p>Speed</p><input type="range" id="rt" min="0.5" max="1.2" step="0.05" value="${store.get("rate",0.85)}">
+  <p>Depth (lower is deeper)</p><input type="range" id="pt" min="0.5" max="1.3" step="0.05" value="${store.get("pitch",0.9)}">
+  <div class="row" style="margin-top:14px"><button class="big" id="test">Test voice</button></div></div>
+  <div class="card"><h2>My accent, for listening</h2><p class="dim">Pick how you speak so mistakes are detected fairly.</p>
+  <select id="lg">${[["en-US","American English"],["en-GB","British English"],["en-AU","Australian English"],["en-CA","Canadian English"]].map(([c,n])=>`<option value="${c}" ${store.get("lang","en-US")===c?"selected":""}>${n}</option>`).join("")}</select></div>`;
+  $("#vs").onchange=e=>store.set("voice",e.target.value);$("#rt").onchange=e=>store.set("rate",+e.target.value);$("#pt").onchange=e=>store.set("pitch",+e.target.value);$("#lg").onchange=e=>store.set("lang",e.target.value);
+  $("#test").onclick=()=>say("Every evening, I imagine an easy and interesting idea.");
+}
+const tabs={tabHome:home,tabSpeak:speakView,tabSet:setView};
+Object.keys(tabs).forEach(id=>$("#"+id).onclick=()=>{if(S&&S.scores.length&&id!=="tabHome"&&!confirm("Leave this session?"))return;S=null;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.id===id));tabs[id]()});
+home();
+</script>
+</body>
+</html>
