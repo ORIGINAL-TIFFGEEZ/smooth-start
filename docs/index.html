@@ -25,7 +25,7 @@ button:disabled{opacity:.45;cursor:default}
 .bar i{display:block;height:100%;background:var(--acc);width:0}
 .top{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--dim);margin-bottom:6px}
 .tabs{display:flex;gap:8px;margin:12px 0}
-.tabs button{flex:1;padding:10px}.tabs button.on{background:var(--acc);color:#06251f;font-weight:700}
+.tabs button{flex:1;padding:10px 4px;font-size:16px}.tabs button.on{background:var(--acc);color:#06251f;font-weight:700}
 .circle{width:160px;height:160px;border-radius:50%;background:var(--acc);margin:30px auto;opacity:.85;transform:scale(.5);transition:transform 4s ease-in-out}
 .stat{display:inline-block;background:#222c39;border-radius:10px;padding:6px 12px;margin:4px 6px 4px 0;font-size:16px}
 textarea,select,input{width:100%;font:inherit}
@@ -36,6 +36,11 @@ select{background:#0c1016;color:var(--text);border:1px solid var(--line);border-
 .hist div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:3px}
 .heard{min-height:28px;color:var(--dim);font-style:italic}
 .note{border-left:4px solid var(--warn);padding-left:12px}
+.mirror{display:none;width:100%;max-height:260px;object-fit:cover;border-radius:12px;transform:scaleX(-1);background:#000;margin-top:10px}
+.playback{width:100%;max-height:300px;border-radius:12px;background:#000}
+.camb{flex:0 0 auto!important;font-size:15px;padding:8px 14px}
+a{color:var(--acc)}
+ul{margin:6px 0;padding-left:22px}
 </style>
 </head>
 <body>
@@ -44,6 +49,7 @@ select{background:#0c1016;color:var(--text);border:1px solid var(--line);border-
 <div class="tabs">
   <button id="tabHome" class="on">Practice</button>
   <button id="tabSpeak">Speak for me</button>
+  <button id="tabSnd">Sounds</button>
   <button id="tabSet">Voice</button>
 </div>
 <div id="view"></div>
@@ -191,6 +197,40 @@ function deviceSay(text,rate){
   if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
   u.rate=rate||store.get("rate",0.85);u.pitch=store.get("pitch",0.9);speechSynthesis.speak(u);
 }
+/* ---------- camera ---------- */
+const cam={stream:null,rec:null,chunks:[],url:null};
+async function camOn(){
+  if(cam.stream)return true;
+  try{cam.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:!MOBILE});store.set("cam",true);return true}catch(e){return false}
+}
+function camOff(){
+  if(cam.rec&&cam.rec.state!=="inactive"){try{cam.rec.onstop=null;cam.rec.stop()}catch(e){}}cam.rec=null;
+  if(cam.stream){cam.stream.getTracks().forEach(t=>t.stop());cam.stream=null}
+}
+function camAttach(){
+  const v=$("#mirror"),b=$("#camb");if(!v)return;
+  v.style.display=cam.stream?"block":"none";v.srcObject=cam.stream;if(b)b.textContent=cam.stream?"Turn camera off":"Turn camera on";
+}
+function camWire(){
+  const b=$("#camb");if(!b)return;
+  if(!navigator.mediaDevices){b.style.display="none";return}
+  b.onclick=async()=>{if(cam.stream){camOff();store.set("cam",false);camAttach()}else{const ok=await camOn();camAttach();if(!ok)b.textContent="Camera blocked. Allow it in the browser, then tap again"}};
+  camAttach();if(store.get("cam",false)&&!cam.stream)camOn().then(camAttach);
+}
+function recStart(){
+  if(!cam.stream||!window.MediaRecorder)return;cam.chunks=[];
+  const type=["video/webm","video/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
+  try{cam.rec=new MediaRecorder(cam.stream,type?{mimeType:type}:undefined)}catch(e){cam.rec=null;return}
+  cam.rec.ondataavailable=e=>{if(e.data.size)cam.chunks.push(e.data)};cam.rec.start();
+}
+function recStop(){
+  return new Promise(res=>{const r=cam.rec;if(!r||r.state==="inactive")return res(null);
+    r.onstop=()=>{if(cam.url)URL.revokeObjectURL(cam.url);cam.url=URL.createObjectURL(new Blob(cam.chunks,{type:r.mimeType}));cam.rec=null;res(cam.url)};r.stop()});
+}
+async function showPlay(){
+  const u=await recStop(),p=$("#play");
+  if(u&&p)p.innerHTML=`<p class="dim small">Watch it back${MOBILE?" (picture only on phones)":""}. It is not saved or sent anywhere.</p><video class="playback" controls playsinline src="${u}"></video>`;
+}
 /* ---------- listening ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -228,12 +268,13 @@ function newSession(){
   S={step:0,tech:TECHNIQUES[d%TECHNIQUES.length],items:{words:pick(w,w.length,d+3),sent:pick(SENTENCES,12,d),pass:pick(PASSAGES,3,d),story:pick(PROMPTS,3,d)},idx:0,
      scores:[],reps:0,pauses:0,missed:[],wpm:[],left:0};
 }
-function stopAll(){clearInterval(tick);tick=null;if(live)live.stop();hush();clearInterval(breathT)}
+function stopAll(){clearInterval(tick);tick=null;if(live)live.stop();hush();clearTimeout(breathT);if(cam.rec)recStop()}
+function leave(){stopAll();camOff()}
 let breathT=null;
 function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 /* ---------- views ---------- */
 function home(){
-  stopAll();const h=store.get("history",[]),done=h.some(x=>x.date===today());
+  leave();const h=store.get("history",[]),done=h.some(x=>x.date===today());
   let streak=0;const set=new Set(h.map(x=>x.date));const d=new Date();if(!set.has(today()))d.setDate(d.getDate()-1);
   for(;;){const k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");if(!set.has(k))break;streak++;d.setDate(d.getDate()-1)}
   const last=h.slice(-14),t=TECHNIQUES[dayNum()%TECHNIQUES.length];
@@ -283,20 +324,21 @@ function step(){
 }
 function item(){
   const id=STEPS[S.step].id,list=S.items[id],text=list[S.idx%list.length],free=id==="story",single=id==="words";
-  frame(`${free?`<p class="dim" style="margin-top:14px">Speak freely for a minute or two. Use today's technique: <b>${S.tech.n}</b>.</p><div class="read">${esc(text)}</div>`
+  frame(`<div class="row" style="margin-top:12px"><button id="camb" class="camb">Turn camera on</button></div><video id="mirror" class="mirror" autoplay muted playsinline></video>${free?`<p class="dim" style="margin-top:14px">Speak freely for a minute or two. Use today's technique: <b>${S.tech.n}</b>.</p><div class="read">${esc(text)}</div>`
     :`<p class="dim" style="margin-top:14px">${single?"Listen, then say it. Soft, easy start.":"Read it out loud. Easy start, small pauses."}</p><div class="${single?"word":"read"}" id="txt">${esc(text)}</div>`}
-  <div class="heard" id="heard"></div><div id="res"></div>
+  <div class="heard" id="heard"></div><div id="res"></div><div id="play"></div>
   <div class="row">${free?"":'<button id="hear">Hear it</button>'}<button id="mic" class="big" style="flex:2">${SR?(free?"Start talking":single?"Say it":"Start reading"):"I said it"}</button><button id="skip">${free?"New topic":"Next one"}</button></div>`);
   if(!free)$("#hear").onclick=()=>say(text,single?0.7:undefined);
   $("#skip").onclick=()=>{stopAll();S.idx++;item()};
-  const mic=$("#mic");
-  if(!SR){mic.onclick=()=>{$("#res").innerHTML=`<p>How did that feel?</p><div class="row"><button data-s="100">Smooth</button><button data-s="60">Bumpy</button><button data-s="20">Stuck</button></div>`;
+  const mic=$("#mic");camWire();
+  if(!SR){mic.onclick=()=>{if(cam.stream&&!cam.rec){$("#play").innerHTML="";recStart();if(cam.rec){mic.textContent="Done";mic.classList.add("rec");return}}
+    mic.classList.remove("rec");mic.textContent="I said it";showPlay();$("#res").innerHTML=`<p>How did that feel?</p><div class="row"><button data-s="100">Smooth</button><button data-s="60">Bumpy</button><button data-s="20">Stuck</button></div>`;
     $("#res").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.scores.push(+b.dataset.s);$("#res").innerHTML='<p class="dim">Saved.</p>'})};return}
   mic.onclick=()=>{
     if(live){live.stop();mic.disabled=true;return}
-    hush();$("#res").innerHTML="";$("#heard").textContent="Listening...";mic.textContent=single?"Listening...":"Done";mic.classList.add("rec");
+    hush();$("#res").innerHTML="";$("#play").innerHTML="";recStart();$("#heard").textContent="Listening...";mic.textContent=single?"Listening...":"Done";mic.classList.add("rec");
     listen({single,onText:t=>{const h=$("#heard");if(h)h.textContent=t},onDone:r=>{
-      if(!$("#mic"))return;mic.disabled=false;mic.classList.remove("rec");mic.textContent="Try again";
+      if(!document.contains(mic))return;showPlay();mic.disabled=false;mic.classList.remove("rec");mic.textContent="Try again";
       if(r.err==="not-allowed"||r.err==="service-not-allowed"){$("#res").innerHTML='<p class="note">The microphone is blocked. Allow the microphone for this page in your browser, then try again.</p>';return}
       if(!r.text){$("#heard").textContent="";$("#res").innerHTML='<p class="note">I did not hear anything. Check the microphone and try again.</p>';return}
       result(text,r,free,single)}});
@@ -323,7 +365,7 @@ function result(text,r,free,single){
   $("#res").innerHTML=`<p><b style="font-size:24px" class="${score>=85?"ok":""}">${score}</b> <span class="dim">/ 100</span></p>${out}${score<85&&!free?'<p class="dim small">Try again using the easy start, or move on.</p>':""}`;
 }
 function finish(){
-  stopAll();const avg=S.scores.length?Math.round(S.scores.reduce((a,b)=>a+b,0)/S.scores.length):0;
+  leave();const avg=S.scores.length?Math.round(S.scores.reduce((a,b)=>a+b,0)/S.scores.length):0;
   const wpm=S.wpm.length?Math.round(S.wpm.reduce((a,b)=>a+b,0)/S.wpm.length):null;
   const vowel=[...new Set(S.missed.filter(w=>/^[aeiou]/.test(w)&&w.length>2))];
   if(S.scores.length){const h=store.get("history",[]);h.push({date:today(),score:avg,reps:S.reps,pauses:S.pauses,wpm,tries:S.scores.length});store.set("history",h.slice(-400));store.set("trouble",vowel.slice(0,6))}
@@ -333,8 +375,27 @@ function finish(){
   <p class="dim">Carry it with you: ${S.tech.d}</p><button class="big" id="back">Done</button></div>`;
   $("#back").onclick=home;S=null;
 }
+const SOUNDS=[
+{n:'Short "e" (eh)',w:"every, enter, end, excellent",say:"Eh. Every. Enter. End. Excellent.",how:["Let the jaw drop, relaxed.","Tongue tip rests behind the bottom front teeth.","Lips stay loose, not pulled wide.","Let air out first, then let the voice fade in: (h)eh... every."],v:[["Watch: the EH vowel up close (Rachel's English)","https://www.youtube.com/watch?v=xKxV8XfigaE"]]},
+{n:'Long "e" (ee)',w:"easy, even, each, eager",say:"Ee. Easy. Even. Each. Eager.",how:["Jaw nearly closed, teeth slightly apart.","Tongue high and forward, tip behind the bottom teeth.","Corners of the lips pull back a little. Keep it a soft smile, not a tight one.","Slide in quietly: (h)ee... easy."],v:[["Watch: EE compared with IH (Rachel's English)","https://www.youtube.com/watch?v=DuK3A3pBQlc"]]},
+{n:'Short "i" (ih)',w:"it, in, is, important",say:"Ih. It. In. Is. Important.",how:["Like \"ee\" but looser: jaw drops a touch more.","Tongue relaxed and wide, lips neutral.","It is a quick, lazy sound. No squeeze in the throat.","Slide in quietly: (h)ih... in."],v:[["Watch: EE compared with IH (Rachel's English)","https://www.youtube.com/watch?v=DuK3A3pBQlc"]]},
+{n:'Long "i" (eye)',w:"I, idea, item, island",say:"Eye. I. Idea. Item. Island.",how:["Two parts. Start open: jaw dropped, tongue low, like \"ah\".","Then glide: jaw lifts and the tongue arches up toward \"ee\".","Start the \"ah\" part softly and let the glide carry you.","Slide in quietly: (h)ah-ee... idea."],v:[["Watch: the AI sound as in \"buy\" (Rachel's English)","https://www.youtube.com/watch?v=rbQtAWNFy2I"]]}
+];
+function soundsView(){
+  leave();
+  view.innerHTML=`<div class="card"><h2>How to say it</h2><p class="dim">Watch your own mouth while you try each sound. Loose jaw, soft start.</p>
+  <div class="row"><button id="camb" class="camb">Turn camera on</button></div><video id="mirror" class="mirror" autoplay muted playsinline></video></div>
+  ${SOUNDS.map((x,i)=>`<div class="card"><h2>${x.n}</h2><p class="dim">${x.w}</p><ul>${x.how.map(h=>`<li>${h}</li>`).join("")}</ul>
+  <div class="row"><button data-i="${i}" class="shear">Hear it</button></div>${x.v.map(([t,u])=>`<p><a href="${u}" target="_blank" rel="noopener">${t}</a></p>`).join("")}</div>`).join("")}
+  <div class="card"><h2>Easy start, shown by speech therapists</h2>
+  <p><a href="https://www.youtube.com/watch?v=tleTRXOqWCg" target="_blank" rel="noopener">Watch: Easy Onset and Light Contact (Peachie Speechie)</a></p>
+  <p><a href="https://www.youtube.com/watch?v=rsw5enxo5tk" target="_blank" rel="noopener">Watch: Easy Onsets and Linking for stuttering (Everything SLP)</a></p>
+  <p><a href="https://theadultspeechtherapyworkbook.com/easy-onset/" target="_blank" rel="noopener">Read: Easy onset steps and word lists (Adult Speech Therapy Workbook)</a></p>
+  <p class="dim small">The vowel videos are pronunciation lessons in an American accent. They show the mouth shape; they are not stuttering therapy.</p></div>`;
+  view.querySelectorAll(".shear").forEach(b=>b.onclick=()=>say(SOUNDS[+b.dataset.i].say,0.7));camWire();
+}
 function speakView(){
-  stopAll();
+  leave();
   view.innerHTML=`<div class="card"><h2>Speak for me</h2><p class="dim">Type what you want to say. It is spoken out loud in the British voice.</p>
   <textarea id="tx" placeholder="Type here"></textarea><div class="row" style="margin-top:10px"><button class="big" id="sp">Speak</button></div>
   <p class="dim small" style="margin-top:14px">Quick phrases</p><div class="row" id="quick"></div></div>`;
@@ -342,7 +403,7 @@ function speakView(){
   $("#sp").onclick=()=>{const t=$("#tx").value.trim();if(t)say(t,1)};
 }
 function setView(){
-  stopAll();loadVoices();const en=voices.filter(v=>/^en/i.test(v.lang)),cur=bestVoice();
+  leave();loadVoices();const en=voices.filter(v=>/^en/i.test(v.lang)),cur=bestVoice();
   view.innerHTML=`<div class="card"><h2>Voice</h2><p class="dim">Voices come from your device. British voices are listed first. Good male ones: Google UK English Male, Daniel, Arthur, Ryan.</p>
   <select id="vs">${[...en.filter(v=>/GB/i.test(v.lang)),...en.filter(v=>!/GB/i.test(v.lang))].map(v=>`<option ${cur&&v.name===cur.name?"selected":""} value="${esc(v.name)}">${esc(v.name)} (${v.lang})</option>`).join("")||"<option>No voices found on this device</option>"}</select>
   <p>Speed</p><input type="range" id="rt" min="0.5" max="1.2" step="0.05" value="${store.get("rate",0.85)}">
@@ -361,7 +422,7 @@ function setView(){
   $("#eclr").onclick=()=>{store.set("elKey","");store.set("elVoice","");$("#ek").value="";$("#ev").value="";$("#emsg").textContent="Removed. Using the device voice."};
   $("#test").onclick=()=>say("Every evening, I imagine an easy and interesting idea.");
 }
-const tabs={tabHome:home,tabSpeak:speakView,tabSet:setView};
+const tabs={tabHome:home,tabSpeak:speakView,tabSnd:soundsView,tabSet:setView};
 Object.keys(tabs).forEach(id=>$("#"+id).onclick=()=>{if(S&&S.scores.length&&id!=="tabHome"&&!confirm("Leave this session?"))return;S=null;document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.id===id));tabs[id]()});
 home();
 </script>
